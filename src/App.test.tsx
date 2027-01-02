@@ -1643,12 +1643,49 @@ describe('the message box', () => {
     expect(within(screen.getByRole('list', { name: '待发送的附件' })).getByRole('img', { name: 'a.png' })).toBeVisible()
   })
 
+  it('previews the clicked draft image and pages only through the other images', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await user.upload(screen.getByLabelText('选择附件'), [image(), new File([], '清单.txt'), new File([], 'b.jpg')])
+    await user.click(screen.getByRole('button', { name: '查看 b.jpg' }))
+    const preview = screen.getByRole('dialog', { name: 'b.jpg' })
+    expect(within(preview).getByRole('img', { name: 'b.jpg' })).toHaveAttribute('src', 'blob:test')
+    expect(within(preview).getByText('2 / 2')).toBeInTheDocument()
+    await user.click(within(preview).getByRole('button', { name: '上一张' }))
+    expect(preview).toHaveAccessibleName('a.png')
+  })
+
+  it('keeps the text and pasted screenshot unsent when closing the preview', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await user.type(box(), '看一下')
+    fireEvent.paste(box(), { clipboardData: { types: ['Files'], files: [image()] } })
+    await user.click(screen.getByRole('img', { name: 'a.png' }))
+    const preview = screen.getByRole('dialog', { name: 'a.png' })
+    await user.click(within(preview).getByRole('button', { name: '关闭' }))
+    expect(preview).not.toBeInTheDocument()
+    expect(box()).toHaveTextContent('看一下')
+    expect(screen.getByRole('button', { name: '查看 a.png', expanded: false })).toBeInTheDocument()
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
+
+  it('opens the selected screenshot even when both files have the same name', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await user.upload(screen.getByLabelText('选择附件'), [image(), image()])
+    const second = screen.getAllByRole('button', { name: '查看 a.png' })[1]
+    await user.click(second)
+    const preview = screen.getByRole('dialog', { name: 'a.png' })
+    expect(within(preview).getByRole('button', { name: '第 2 张', current: true })).toBeInTheDocument()
+  })
+
   it('removes a file before sending', async () => {
     const user = userEvent.setup()
     renderApp()
     await user.upload(screen.getByLabelText('选择附件'), image())
     await user.click(screen.getByRole('button', { name: '移除 a.png' }))
     expect(screen.queryByRole('list', { name: '待发送的附件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('refuses a file over the size limit, says why and keeps what was typed', async () => {

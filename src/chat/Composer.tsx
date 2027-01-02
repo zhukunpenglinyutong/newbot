@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import {
   type ClipboardEvent,
+  createRef,
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
@@ -8,6 +9,7 @@ import {
   type RefObject,
   useCallback,
   useId,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -24,6 +26,7 @@ import { MenuButton } from '../ui/MenuButton'
 import { useObjectUrl } from '../ui/useObjectUrl'
 import { useTextHistory } from '../ui/useTextHistory'
 import { draftText, MENTION_NAME_ATTRIBUTE } from './draftText'
+import { ImagePreview, type PreviewImage } from './ImagePreview'
 import { type MentionCandidate, mentionActions, mentionCandidates, mentionQuery } from './mentionCandidates'
 import { mentionSegments } from './mentionSegments'
 import { MentionChip } from './MentionChip'
@@ -241,13 +244,7 @@ export function Composer({
           </button>
         </div>
       )}
-      {files.length > 0 && (
-        <ul aria-label={words.attachments} className="flex flex-wrap gap-2 px-2 pt-2 pb-1">
-          {files.map((file, index) => (
-            <PendingFile key={`${index}-${file.name}`} file={file} onRemove={() => onRemoveFile(index)} />
-          ))}
-        </ul>
-      )}
+      {files.length > 0 && <PendingFiles files={files} onRemoveFile={onRemoveFile} />}
       <div className="flex items-end gap-1">
         <MenuButton
           menuLabel={words.add}
@@ -391,29 +388,67 @@ function isFormatShortcut(event: KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && ['b', 'i', 'u'].includes(event.key.toLowerCase())
 }
 
-function PendingFile({ file, onRemove }: { file: File; onRemove: () => void }) {
+interface PendingImage extends PreviewImage {
+  fileIndex: number
+}
+
+function PendingFiles({ files, onRemoveFile }: Pick<Props, 'files' | 'onRemoveFile'>) {
+  const words = strings().chat
+  const [preview, setPreview] = useState<{ images: PendingImage[]; initialIndex: number } | null>(null)
+  const selected = preview?.images[preview.initialIndex].fileIndex
+  const attachments = useMemo(
+    () => files.map((file) => ({ file, thumbnail: imageType(file.name) ? createRef<HTMLImageElement>() : null })),
+    [files],
+  )
+  const open = (index: number) => {
+    const images = attachments.flatMap(({ file, thumbnail }, fileIndex) => {
+      const src = thumbnail?.current?.src
+      return src ? [{ name: file.name, src, fileIndex }] : []
+    })
+    const initialIndex = images.findIndex((image) => image.fileIndex === index)
+    if (initialIndex >= 0) setPreview({ images, initialIndex })
+  }
+
   return (
-    <li className="relative">
-      {imageType(file.name) ? (
-        <Thumbnail file={file} />
-      ) : (
-        <span className="flex h-14 max-w-[220px] items-center gap-1.5 rounded-xl bg-bubble px-3 text-sm">
-          <Icon name="file" size={16} />
-          <span className="truncate">{file.name}</span>
-        </span>
-      )}
-      <button
-        type="button"
-        aria-label={strings().chat.composer.remove(file.name)}
-        onClick={onRemove}
-        className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-ink text-canvas"
-      >
-        <Icon name="close" size={12} />
-      </button>
-    </li>
+    <>
+      <AnimatePresence>{preview && <ImagePreview {...preview} onClose={() => setPreview(null)} />}</AnimatePresence>
+      <ul aria-label={words.composer.attachments} className="flex flex-wrap gap-2 px-2 pt-2 pb-1">
+        {attachments.map(({ file, thumbnail }, index) => (
+          <li key={`${index}-${file.name}`} className="relative">
+            {thumbnail ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={selected === index}
+                aria-label={words.messages.viewImage(file.name)}
+                onClick={() => open(index)}
+                className="block rounded-xl"
+              >
+                <Thumbnail file={file} ref={thumbnail} />
+              </button>
+            ) : (
+              <span className="flex h-14 max-w-[220px] items-center gap-1.5 rounded-xl bg-bubble px-3 text-sm">
+                <Icon name="file" size={16} />
+                <span className="truncate">{file.name}</span>
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label={words.composer.remove(file.name)}
+              onClick={() => onRemoveFile(index)}
+              className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-ink text-canvas"
+            >
+              <Icon name="close" size={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
-function Thumbnail({ file }: { file: File }) {
-  return <img src={useObjectUrl(file)} alt={file.name} className="size-14 rounded-xl object-cover shadow-ring" />
+function Thumbnail({ file, ref }: { file: File; ref: RefObject<HTMLImageElement | null> }) {
+  return (
+    <img ref={ref} src={useObjectUrl(file)} alt={file.name} className="size-14 rounded-xl object-cover shadow-ring" />
+  )
 }

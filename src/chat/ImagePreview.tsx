@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
 import { Icon } from '../ui/Icon'
 import { EASE_SHARP } from '../ui/motion'
+import { useScrollIntoView } from '../ui/useScrollIntoView'
 import { strings } from '../../shared/strings'
 
 export interface PreviewImage {
@@ -10,23 +11,24 @@ export interface PreviewImage {
   name: string
 }
 
-/**
- * Images at full size over the darkened app, zooming in and out with the dialog; Esc, × or a click beside the image closes.
- * Several page with ← →, the arrows at the sides or the thumbnails along the bottom, starting from the first.
- * The dialog fills the window, so a click beside the image lands on it and its own shadow stays off screen.
- */
-export function ImagePreview({ images, onClose }: { images: PreviewImage[]; onClose: () => void }) {
+interface Props {
+  images: PreviewImage[]
+  initialIndex?: number
+  onClose: () => void
+}
+
+export function ImagePreview({ images, initialIndex = 0, onClose }: Props) {
   const id = useId()
-  const thumbnails = useRef<HTMLUListElement>(null)
-  const [shown, setShown] = useState({ index: 0, step: 0 })
+  const thumbnail = useRef<HTMLButtonElement>(null)
+  const [shown, setShown] = useState({ index: initialIndex, step: 0 })
   const words = strings().chat.preview
   const image = images[shown.index]
   const isGallery = images.length > 1
+  useScrollIntoView(thumbnail, shown.index)
 
   const go = (index: number) => {
     if (index < 0 || index >= images.length || index === shown.index) return
     setShown({ index, step: Math.sign(index - shown.index) })
-    thumbnails.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   return (
@@ -92,13 +94,13 @@ export function ImagePreview({ images, onClose }: { images: PreviewImage[]; onCl
             className="right-4"
           />
           <ul
-            ref={thumbnails}
             aria-label={words.thumbnails}
-            className="flex max-w-full justify-self-center gap-1.5 overflow-x-auto px-4 pt-1 pb-5"
+            className="flex max-w-full scroll-px-4 justify-self-center gap-1.5 overflow-x-auto px-4 pt-1 pb-5"
           >
             {images.map((each, index) => (
               <li key={index} className="shrink-0">
                 <button
+                  ref={index === shown.index ? thumbnail : undefined}
                   type="button"
                   aria-label={words.goTo(index + 1)}
                   aria-current={index === shown.index}
