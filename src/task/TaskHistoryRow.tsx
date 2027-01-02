@@ -1,8 +1,8 @@
 import type { Bot } from '../../shared/bot'
-import type { TaskStatus, TaskView } from '../../shared/bridge'
+import type { TaskView } from '../../shared/bridge'
 import { strings } from '../../shared/strings'
 import { useNavigation } from '../NavigationContext'
-import { runnerOf } from '../taskPhase'
+import { runnerOf, taskStatus, taskStatusLabel } from '../taskPhase'
 import { useTasks } from '../TasksContext'
 import { Icon, type IconName } from '../ui/Icon'
 import { TaskMark } from './TaskMark'
@@ -14,11 +14,12 @@ interface Props {
   time: string // when it ended
 }
 
-const END_ICON: Record<TaskStatus, IconName> = {
+const END_ICON: Record<ReturnType<typeof taskStatus>, IconName> = {
   waiting: 'clock',
   running: 'clock',
   done: 'check',
   failed: 'close',
+  unverified: 'help',
   stopped: 'stop',
   interrupted: 'stop',
 }
@@ -28,6 +29,7 @@ export function TaskHistoryRow({ bot, task, origin, time }: Props) {
   const { mainModel } = useTasks()
   const { openTask } = useNavigation()
   const runner = runnerOf(task, mainModel)
+  const status = taskStatus(task)
   const by = [runner.name, runner.model].filter(Boolean).join(' · ')
   return (
     <button
@@ -39,11 +41,11 @@ export function TaskHistoryRow({ bot, task, origin, time }: Props) {
       <TaskMark bot={bot} task={task} size={28}>
         <span
           role="img"
-          aria-label={strings().common.taskStatus[task.status]}
-          data-status={task.status}
-          className="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-muted text-white ring-2 ring-surface data-[status=done]:bg-working data-[status=failed]:bg-danger"
+          aria-label={taskStatusLabel(status)}
+          data-status={status}
+          className="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-muted text-white ring-2 ring-surface data-[status=done]:bg-working data-[status=failed]:bg-danger data-[status=unverified]:bg-warning"
         >
-          <Icon name={END_ICON[task.status]} size={9} />
+          <Icon name={END_ICON[status]} size={9} />
         </span>
       </TaskMark>
       <span className="flex min-w-0 flex-1 flex-col">

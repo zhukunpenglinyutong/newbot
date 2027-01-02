@@ -33,7 +33,7 @@ import type { Store } from './store'
 import { prepareTaskControl, type TaskControl } from './taskControl'
 import { createTaskOffers } from './taskOffer'
 import { createTaskRunner } from './tasks'
-import { taskConclusionText } from './taskTranscript'
+import { chatConclusion } from './taskTranscript'
 import { taskView } from './taskViews'
 import { withRoutineReport } from './routineReports'
 import { streamingThrottle } from './streamingThrottle'
@@ -235,6 +235,7 @@ export function createHarness(options: HarnessOptions) {
         tools,
         requiredAsk,
         inputs: read,
+        isCurrent: !phone && !control ? isCurrent : undefined,
         maxSteps,
         silenceSeconds: limits().modelSilenceSeconds,
         stopSignal: stop.signal,
@@ -470,8 +471,7 @@ export function createHarness(options: HarnessOptions) {
     taskConclusion(botId: string, resultSeq: number) {
       if (!store.get().roster.includes(botId)) throw new Error(strings().harness.unknownBot(botId))
       const [result] = store.range(botId, resultSeq, resultSeq)
-      const task = result?.kind === 'task-result' && result.status === 'done' ? store.task(result.taskId) : undefined
-      const conclusion = task?.requestedBy === botId ? taskConclusionText(store, task) : undefined
+      const conclusion = result?.kind === 'task-result' ? chatConclusion(store, botId, result)?.text : undefined
       if (conclusion === undefined) throw new Error(strings().harness.tasks.conclusionMissing)
       return conclusion
     },

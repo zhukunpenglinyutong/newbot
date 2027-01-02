@@ -496,6 +496,37 @@ describe('App on a scripted bridge', () => {
     expect(within(await screen.findByRole('tooltip')).getByText('回复中')).toBeInTheDocument()
   })
 
+  it('marks an unverified task on the bot and in its status card without claiming the task failed', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await afterAMoment()
+    const failureReason = '未能核实「run_command」已完成。请先核对实际结果，不要重复执行。'
+    await emit({ kind: 'tasks', botId: 'secretary', tasks: [{ ...failedTask(), failureReason }] })
+    const row = within(screen.getByRole('group', { name: '置顶区' })).getByRole('button', { name: /秘书Bot/ })
+    expect(within(row).getByRole('img', { name: '待核实' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /只看待核实的 Bot/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /只看没跑成的 Bot/ })).not.toBeInTheDocument()
+    await user.hover(row)
+    const card = await screen.findByRole('tooltip')
+    expect(card).toHaveTextContent('待核实')
+    expect(card).toHaveTextContent(failureReason)
+    expect(card).not.toHaveTextContent('没跑成')
+  })
+
+  it('refreshes a regular sidebar row when an unverified task changes to a failure and is cleared', async () => {
+    renderApp()
+    await afterAMoment()
+    const row = within(screen.getByRole('button', { name: /Bug 反馈整理/ }))
+    const failureReason = strings().harness.tasks.unverified('run_command')
+    await emit({ kind: 'tasks', botId: 'support', tasks: [{ ...failedTask(), failureReason }] })
+    expect(row.getByRole('img', { name: '待核实' })).toBeInTheDocument()
+    await emit({ kind: 'tasks', botId: 'support', tasks: [failedTask()] })
+    expect(row.getByRole('img', { name: '没跑成' })).toBeInTheDocument()
+    expect(row.queryByRole('img', { name: '待核实' })).toBeNull()
+    await emit({ kind: 'tasks', botId: 'support', tasks: [] })
+    expect(row.queryByRole('img', { name: '没跑成' })).toBeNull()
+  })
+
   it('marks a bot unread when it replies while another bot is open', async () => {
     renderApp()
     await emit({ kind: 'entry', botId: 'secretary', entry: { ...stamp(1), kind: 'bot', text: '提醒已设好' } })
@@ -2751,6 +2782,62 @@ describe('the island at the top of the chat', () => {
     expect(screen.queryByText('九点集合')).not.toBeInTheDocument()
     expect(bridge.send).not.toHaveBeenCalled()
     expect(bridge.taskConclusion).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { text: '未能核实「run_command」已完成。请先核对实际结果，不要重复执行。' },
+    { text: '有一条命令未核实。', unverifiedSeq: 73 },
+  ])('opens unverified task text only on request and keeps the warning visible for $text', async (warning) => {
+    const result = {
+      ...stamp(12),
+      kind: 'task-result',
+      taskId: 't2',
+      title: '核对倍率',
+      status: 'failed',
+      ...warning,
+    } as const
+    const original = '已完成。![预览](资料/报告.png) [查看](bot:chief)'
+    bridge = {
+      ...fakeBridge(),
+      history: vi.fn(async () => [result]),
+      taskConclusion: vi.fn(async () => original),
+    }
+    const user = userEvent.setup()
+    renderApp()
+    const button = await screen.findByRole('button', { name: '核对倍率 · 待核实', expanded: false })
+    expect(bridge.taskConclusion).not.toHaveBeenCalled()
+    await user.click(button)
+    expect(await screen.findByText(original)).toBeInTheDocument()
+    expect(screen.getByText('未核实的任务原文')).toBeInTheDocument()
+    expect(screen.getByText(warning.text)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: '预览' })).not.toBeInTheDocument()
+    expect(bridge.taskConclusion).toHaveBeenCalledExactlyOnceWith('chief', 12)
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
+
+  it('keeps an unverified result warning visible while retrying a failed read', async () => {
+    const result = {
+      ...stamp(12),
+      kind: 'task-result' as const,
+      taskId: 't2',
+      title: '核对倍率',
+      status: 'failed' as const,
+      text: '未能核实「run_command」已完成。请先核对实际结果，不要重复执行。',
+    }
+    bridge = {
+      ...fakeBridge(),
+      history: vi.fn(async () => [result]),
+      taskConclusion: vi.fn(async () => '倍率 0.18').mockRejectedValueOnce(new Error('读取失败')),
+    }
+    const user = userEvent.setup()
+    renderApp()
+    await user.click(await screen.findByRole('button', { name: '核对倍率 · 待核实' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('读取失败')
+    expect(screen.getByText(result.text)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '重新读取' }))
+    expect(await screen.findByText('倍率 0.18')).toBeInTheDocument()
+    expect(screen.getByText(result.text)).toBeInTheDocument()
+    expect(bridge.send).not.toHaveBeenCalled()
   })
 
   it('loads a clipped conclusion only on expansion, using the chat entry and never a ref in the text', async () => {

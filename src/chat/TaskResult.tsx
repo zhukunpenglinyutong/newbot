@@ -42,6 +42,7 @@ export function TaskResult({ botId, message }: { botId: string; message: Extract
       </div>
       {isOpen && message.result && (
         <div className="mt-2 max-h-80 overflow-y-auto rounded-lg bg-surface px-3 py-2 text-ink shadow-ring">
+          {message.isUnverified && <p className="mb-2 whitespace-pre-wrap wrap-anywhere">{message.result}</p>}
           {full === 'loading' ? (
             <div role="status" className="text-xs text-muted">
               {words.readingConclusion}
@@ -56,7 +57,18 @@ export function TaskResult({ botId, message }: { botId: string; message: Extract
                   </button>
                 </div>
               )}
-              <Markdown text={full?.kind === 'loaded' ? full.value : message.result} />
+              {message.isUnverified ? (
+                full?.kind === 'loaded' && (
+                  <>
+                    <p className="mb-1 border-t border-line pt-2 text-xs font-semibold text-soft">
+                      {words.unverifiedText}
+                    </p>
+                    <p className="whitespace-pre-wrap wrap-anywhere">{full.value}</p>
+                  </>
+                )
+              ) : (
+                <Markdown text={full?.kind === 'loaded' ? full.value : message.result} />
+              )}
             </>
           )}
         </div>

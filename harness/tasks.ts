@@ -1,11 +1,12 @@
 import type { Submission } from '../shared/mobileSession'
 import { setTimeout as delay } from 'node:timers/promises'
 import { experimental_createSteering, type Experimental_Steering } from 'ai'
-import { canControlTask, type HarnessEvent, type TaskResult } from '../shared/bridge'
+import { canControlTask, type HarnessEvent } from '../shared/bridge'
 import type { FollowUp } from '../shared/collaboration'
 import { type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import { strings } from '../shared/strings'
 import { newId } from '../shared/newId'
+import { endsWithLookup } from './claimsTaskSuccess'
 import type { CliTools } from './cliTools'
 import type { CodingAgents } from './codingAgents'
 import { codingAgentTools } from './codingAgentTools'
@@ -30,7 +31,7 @@ import { type ModelChoices, type ModelObject, type RunModel, runModel } from './
 import type { Skills } from './skills'
 import { skillTaskTools } from './skillTools'
 import type { Store } from './store'
-import { taskInstruction, resultText } from './taskTranscript'
+import { taskInstruction, resultText, saveTaskResult, unverifiedResult, type Conclusion } from './taskTranscript'
 import { RECENT_TASKS, taskViews } from './taskViews'
 import { clip } from './textWindow'
 import { runTurn } from './turn'
@@ -38,8 +39,6 @@ import type { EntryInput, NewTask, Task } from './types'
 import type { SearchConfig } from './webSearch'
 import { inspectionTools, workTools } from './workTools'
 import type { Workspace } from './workspace'
-
-type Conclusion = Pick<TaskResult, 'text' | 'isClipped' | 'isUnchanged'>
 
 const TIMED_OUT = 'timed-out'
 
@@ -85,7 +84,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
     const words = strings().harness.tasks
     const reason = task.isStopRequested ? words.stopFailed : words.interrupted
     const text = task.amendments?.some((item) => !item.isDelivered) ? [reason, words.notDelivered].join('\n') : reason
-    const result = saveResult(task, task.isStopRequested ? 'failed' : 'interrupted', { text }, null)
+    const result = saveTaskResult(store, task, task.isStopRequested ? 'failed' : 'interrupted', { text }, null)
     if (result) store.append(task.requestedBy, result)
   }
 
@@ -220,10 +219,10 @@ export function createTaskRunner(options: TaskRunnerOptions) {
         const text = strings().harness.tasks.outOfSteps(store.task(task.id)?.statusText)
         return finish(task.id, 'failed', { text }, run)
       }
-      if ('unverified' in outcome && outcome.unverified)
-        return finish(task.id, 'failed', { text: strings().harness.tasks.unverified(outcome.unverified) }, run)
+      if ('unverified' in outcome && outcome.unverified) return finish(task.id, 'failed', outcome.unverified, run)
       const hasWords = closing !== undefined && /[\p{L}\p{N}]/u.test(closing.text)
-      if (!hasWords) return finish(task.id, 'failed', { text: strings().harness.tasks.noConclusion }, run)
+      if (!hasWords || endsWithLookup(closing.text))
+        return finish(task.id, 'failed', { text: strings().harness.tasks.noConclusion }, run)
       if (task.mobileReport) saveReport(store, workspace, emit, task, closing.text)
       const conclusion = resultText(task.id, closing, limits().taskResultChars)
       const result =
@@ -372,7 +371,7 @@ export function createTaskRunner(options: TaskRunnerOptions) {
           evidence.record(part.toolName, part.input, part.output)
         if (part.type === 'tool-error') {
           hasToolError = true
-          if (!part.providerExecuted) evidence.record(part.toolName, part.input, undefined)
+          if (!part.providerExecuted) evidence.record(part.toolName, part.input, { error: String(part.error) })
         }
         if (part.type === 'steering-message') {
           store.deliverAmendment(task.id, Number(part.id))
@@ -389,44 +388,19 @@ export function createTaskRunner(options: TaskRunnerOptions) {
       trace: { title: task.title, inputs: [brief], compaction: null },
       onTrace: (trace) => emit({ kind: 'trace', botId: task.botId, trace }),
     })
-    return { ...turn, hasToolError, unverified: evidence.missing(turn.closing?.text) }
+    return { ...turn, hasToolError, unverified: unverifiedResult(evidence, turn.closing) }
   }
 
   function finish(taskId: string, status: 'done' | 'failed', conclusion: Conclusion, run: RunModel | null) {
     const task = store.task(taskId)
     if (task?.status !== 'running') return
-    const result = saveResult(task, status, conclusion, run)
+    const result = saveTaskResult(store, task, status, conclusion, run)
     publish(task.botId)
     void followUps.checkFollowUps({ ...task, status })
     if (!result) return
     if (!task.mobileGrant) return deliver(task.requestedBy, result)
     const entry = store.append(task.requestedBy, result)
     emit({ kind: 'entry', botId: task.requestedBy, entry })
-  }
-
-  function saveResult(
-    task: Task,
-    status: 'done' | 'failed' | 'interrupted',
-    conclusion: Conclusion,
-    run: RunModel | null,
-  ) {
-    const failureReason = status === 'failed' ? conclusion.text : undefined
-    const result: TaskResult | undefined = store.get().bots[task.requestedBy]
-      ? {
-          kind: 'task-result',
-          isRoutine: task.source.kind === 'routine',
-          ...(task.source.kind === 'routine' && { routineId: task.source.routineId }),
-          taskId: task.id,
-          title: task.title,
-          status: status === 'interrupted' ? 'failed' : status,
-          ...conclusion,
-          flowId: task.flowId,
-          model: run?.name(),
-          fallbackFrom: run?.fallbackFrom(),
-        }
-      : undefined
-    store.saveTask({ ...task, status, endedAt: Date.now(), failureReason }, result)
-    return result
   }
 
   /** Stops every task as the app quits or restarts: what a task started must not run on without it. */

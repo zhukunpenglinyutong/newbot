@@ -1,3 +1,7 @@
+import type { TaskResult } from '../shared/bridge'
+import { isUnverifiedResult } from '../shared/unverifiedResult'
+import type { RunModel } from './runModel'
+import type { taskEvidence } from './taskEvidence'
 import { strings } from '../shared/strings'
 import { clip } from './textWindow'
 import type { Store } from './store'
@@ -22,4 +26,63 @@ export function resultText(taskId: string, conclusion: { seq: number; text: stri
     text: `${clip(text, maxChars)}…${strings().harness.tasks.resultClipped(text.length, ref)}`,
     isClipped: true as const,
   }
+}
+
+export function chatConclusion(store: Store, botId: string, result: TaskResult) {
+  const task = store.task(result.taskId)
+  if (!task || task.id !== result.taskId || task.requestedBy !== botId || task.status !== result.status) return
+  if (
+    result.status === 'failed' &&
+    (!isUnverifiedResult(result) || task.failureReason !== result.text || task.unverifiedSeq !== result.unverifiedSeq)
+  )
+    return
+  const last = store.lastEntry(task.id)
+  if (last?.kind !== 'bot' || (result.unverifiedSeq !== undefined && result.unverifiedSeq !== last.seq)) return
+  return last
+}
+
+export type Conclusion = Pick<TaskResult, 'text' | 'isClipped' | 'isUnchanged' | 'unverifiedSeq'>
+
+export function unverifiedResult(
+  evidence: ReturnType<typeof taskEvidence>,
+  closing?: { seq: number; text: string },
+): Conclusion | undefined {
+  const missing = evidence.missing(closing?.text)
+  if (!missing) return
+  const words = strings().harness.tasks
+  const failure = missing === 'run_command' && evidence.commandFailure()
+  const reason = words.unverified(missing)
+  return {
+    text: failure ? reason + '\n' + words.commandFailure(failure) : reason,
+    ...(closing && { unverifiedSeq: closing.seq }),
+  }
+}
+
+export function saveTaskResult(
+  store: Store,
+  task: Task,
+  status: 'done' | 'failed' | 'interrupted',
+  conclusion: Conclusion,
+  run: RunModel | null,
+) {
+  const failureReason = status === 'failed' ? conclusion.text : undefined
+  const result: TaskResult | undefined = store.get().bots[task.requestedBy]
+    ? {
+        kind: 'task-result',
+        isRoutine: task.source.kind === 'routine',
+        ...(task.source.kind === 'routine' && { routineId: task.source.routineId }),
+        taskId: task.id,
+        title: task.title,
+        status: status === 'interrupted' ? 'failed' : status,
+        ...conclusion,
+        flowId: task.flowId,
+        model: run?.name(),
+        fallbackFrom: run?.fallbackFrom(),
+      }
+    : undefined
+  store.saveTask(
+    { ...task, status, endedAt: Date.now(), failureReason, unverifiedSeq: conclusion.unverifiedSeq },
+    result,
+  )
+  return result
 }

@@ -175,7 +175,7 @@ export function Sidebar({
           onUsage={onUsage}
           onSettings={onSettings}
         />
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} presenceAffectsLayout={false}>
           {!isCollapsed && (
             // clip here, not on the aside, so the resize handle can straddle the border
             <motion.div

@@ -286,6 +286,15 @@ export function chatTools({
         if (intent?.followUp) throw new Error(intent.reminder)
         if (input.flowId) checkFlow(store, botId, input.flowId)
         if (input.model) await checkModel(models, input.model)
+        if (
+          !isCurrent() ||
+          inputs.some(
+            (entry) =>
+              entry.kind === 'user' &&
+              (store.wasDeleted(botId, entry.seq) || (entry.quote && store.wasDeleted(botId, entry.quote.seq))),
+          )
+        )
+          throw new Error(strings().harness.tasks.changed)
         const id = newId('r')
         addRoutine(store, emit, botId, { ...input, id, isEnabled: true }, maxRoutines)
         return { id }

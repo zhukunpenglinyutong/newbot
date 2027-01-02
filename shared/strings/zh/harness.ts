@@ -17,6 +17,20 @@ export const harness = {
     changed: '发起方的流程已变化。双方流程均未修改，请重新发起。',
   },
   chat: {
+    outOfScope: '本次调用超出用户选择的范围或已尝试过，请核对实际结果。',
+    previousDeletion: (count: number) =>
+      count
+        ? `上次选择后实际删除了 ${count} 条流程。这次只核对了记录，没有继续删除。`
+        : '上次选择后未删除任何流程。这次只核对了记录，没有改动流程。',
+    noFlowDeleted: '本轮未删除任何流程。没有收到成功的删除回执，请在「Bot 核心」的「流程」中核对。',
+    deletedFlows: (count: number, names: string, remaining: number) =>
+      `本轮实际删除了 ${count} 条流程（${names}）。${remaining ? `还有 ${remaining} 条未删除。` : ''}`,
+    savedFlow: (name: string) => `已保存流程 ${name}。`,
+    noFlowSaved: '本轮未保存流程。请检查流程内容和剩余空间。',
+    createdRoutine: (name: string) => `已创建例行任务「${name}」。`,
+    noRoutineCreated: '本轮未创建例行任务。请在「近况」中核对。',
+    actionNotStarted: '本轮只回复了文字，没有调用工具，所说的操作尚未执行。',
+    actionIncomplete: '本轮在操作中途结束。请先核对已有结果，后续步骤未确认完成。',
     taskCreated: (title: string, id: string) => `已创建任务「${title}」（${id}）。`,
     taskAlreadyActive: '已有任务在处理同一项委托，本次没有重复创建。请在「近况」核对进度。',
     taskAlreadyAttempted: '同一操作已有任务记录，本次没有重复创建。请在「近况」核实进度和结果。',
@@ -27,6 +41,10 @@ export const harness = {
     taskStartFailed: '后台任务未能创建，请核对任务要求和执行者。',
     taskReceiptMismatch: '回复中的任务信息与实际记录不符，请以本轮任务卡为准。',
     taskQueued: (title: string, id: string) => `任务「${title}」（${id}）已创建，正在排队。`,
+    lookupIncomplete: '这次没有查到可核对的任务结果。请在「近况」里打开对应任务，或发来任务编号。',
+    lookupResult: (title: string, reason: string, chars: number) =>
+      `「${title}」有 ${chars} 字的任务原文，交付结果待核实。\n\n${reason}\n\n展开这条任务的「待核实」记录可以查看原文。`,
+    lookupExcerpt: '原文摘录（未经核实）',
     taskResultUnknown: '任务未能确认完成。外部操作可能已经生效，请先核对结果，避免重复执行。',
     taskWaiting: '任务已创建，正在排队。',
     taskPendingApproval: '任务还没创建，请先在确认卡上核对执行内容。',
@@ -106,6 +124,24 @@ export const harness = {
     approve: '同意并执行',
     decline: '不执行',
     unverified: (target: string) => `未能核实「${target}」已完成。请先核对实际结果，不要重复执行。`,
+    commandFailure: ({
+      attempt,
+      laterSuccesses,
+      exitCode,
+      isTimeoutMissing,
+    }: {
+      attempt: number
+      laterSuccesses: number
+      exitCode?: number
+      isTimeoutMissing: boolean
+    }) =>
+      [
+        `第 ${attempt} 次命令调用失败${exitCode === undefined ? '' : `（退出码 ${exitCode}）`}。`,
+        isTimeoutMissing && '系统找不到 timeout 命令。',
+        laterSuccesses > 0 && `此后有 ${laterSuccesses} 次命令调用正常返回，仍需核对原目标。`,
+      ]
+        .filter(Boolean)
+        .join(''),
     revisionChanged: '任务要求已更新，请核对最新要求再发送。',
     tooManyChanges: '这项任务已收到太多补充要求，请核对进度后再决定是否另开任务。',
     notDelivered: '任务已结束，新要求未送达。请核对已完成的操作后再继续。',
@@ -221,7 +257,8 @@ export const harness = {
     unchanged: '草案和原流程相同，未做修改。请核对现有步骤。',
     outdated: '接收方的流程已变化。请按最新流程重新发起交接。',
     notSaved: '未能核实保存结果，已撤销这次流程变更。请重试。',
-    tooLong: (limit: number) => `流程加起来超过 ${limit} 字（它们每轮都写进系统提示词），先精简或删掉不用的`,
+    tooLong: (current: string, proposed: string, limit: string, excess: string) =>
+      `本次未保存。现有流程共 ${current} 字，改动后将达到 ${proposed} 字。这样会使所有流程加起来超过 ${limit} 字的上限，至少还需精简 ${excess} 字。`,
   },
   onboarding: {
     alreadyDone: '初始引导已经走完了',

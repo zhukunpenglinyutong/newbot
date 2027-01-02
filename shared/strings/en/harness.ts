@@ -20,6 +20,21 @@ export const harness: Strings['harness'] = {
     changed: 'The requesting bot’s flow has changed. Neither flow was updated. Please request again.',
   },
   chat: {
+    outOfScope: 'The operation is outside your selection or was already attempted. Check the actual result.',
+    previousDeletion: (count: number) =>
+      count
+        ? `The last selection deleted ${count} flow(s). This status check made no further changes.`
+        : 'No flows were deleted after your last choice. This status check made no changes.',
+    noFlowDeleted: 'No flows were deleted this turn. No successful deletion was recorded. Check Flows in Bot Core.',
+    deletedFlows: (count: number, names: string, remaining: number) =>
+      `Deleted ${count} flow(s) this turn (${names}).${remaining ? ` ${remaining} still pending.` : ''}`,
+    savedFlow: (name: string) => `Saved the flow ${name}.`,
+    noFlowSaved: 'No flow was saved this turn. Check its contents and the remaining space.',
+    createdRoutine: (name: string) => `Created the routine “${name}”.`,
+    noRoutineCreated: 'No routine was created this turn. Check Activity.',
+    actionNotStarted: 'The reply ended without a tool call. The proposed action has not started.',
+    actionIncomplete:
+      'The turn ended mid-operation. Check the results so far before retrying. Further steps are unconfirmed.',
     taskCreated: (title, id) => `Created task “${title}” (${id}).`,
     taskAlreadyActive: 'A task is already handling this request. No duplicate was created. Check progress in Activity.',
     taskAlreadyAttempted:
@@ -32,6 +47,10 @@ export const harness: Strings['harness'] = {
     taskStartFailed: 'Could not create the task. Check the request and the bot assigned to it.',
     taskReceiptMismatch: 'The reply doesn’t match the task record. Check the task card for this request.',
     taskQueued: (title, id) => `Task “${title}” (${id}) is queued.`,
+    lookupIncomplete: 'No task result could be confirmed. Open the task in Activity or provide its ID.',
+    lookupResult: (title, reason, chars) =>
+      `“${title}” has a ${chars}-character report. Delivery remains unverified.\n\n${reason}\n\nExpand the unverified task result to read the original report.`,
+    lookupExcerpt: 'Excerpts from the unverified report',
     taskResultUnknown: 'Task completion could not be verified. Check for external changes before trying again.',
     taskWaiting: 'The task was created and is waiting in the queue.',
     taskPendingApproval: 'Review the confirmation card before this task can be created.',
@@ -122,6 +141,14 @@ export const harness: Strings['harness'] = {
     approve: 'Approve and run',
     decline: 'Decline',
     unverified: (target) => `Could not verify completion of “${target}”. Check the result before running it again.`,
+    commandFailure: ({ attempt, laterSuccesses, exitCode, isTimeoutMissing }) =>
+      [
+        `Command call ${attempt} failed${exitCode === undefined ? '' : ` (exit code ${exitCode})`}.`,
+        isTimeoutMissing && 'The timeout command was not found.',
+        laterSuccesses > 0 && `Subsequent successful command calls: ${laterSuccesses}. Check the original objective.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
     revisionChanged: 'This task has new instructions. Review them before sending.',
     tooManyChanges: 'This task has too many updates. Check its progress before starting another task.',
     notDelivered: 'The task ended before the new instructions reached it. Check what was done before continuing.',
@@ -247,7 +274,8 @@ export const harness: Strings['harness'] = {
     unchanged: 'The draft matches the existing flow. Review the current steps.',
     outdated: 'The recipient’s flow has changed. Request a new draft based on the latest flow.',
     notSaved: 'Could not verify the saved flow. The change was rolled back. Try again.',
-    tooLong: (limit) => `The flows exceed ${limit} characters in total. Shorten or remove unused flows.`,
+    tooLong: (current, proposed, limit, excess) =>
+      `The change was not saved. The total character count for your flows would rise from ${current} to ${proposed}. To meet the ${limit}-character limit, reduce the proposed total by at least ${excess}.`,
   },
   onboarding: {
     alreadyDone: 'The onboarding is already done',

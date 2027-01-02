@@ -2,6 +2,7 @@ import { isUnfinished, type TaskView } from '../../shared/bridge'
 import { clockLabel } from '../../shared/timezone'
 import { TIERS } from '../../shared/trust'
 import { elapsedLabel } from '../elapsedLabel'
+import { taskStatus } from '../taskPhase'
 import type { BotActivity } from './botActivity'
 import { strings } from '../../shared/strings'
 
@@ -62,7 +63,10 @@ export function nowLineOf(state: DeskState, now: number): { text: string; aside:
       return { text: words.running(state.task.title), aside: elapsedLabel(now - state.task.createdAt) }
     case 'failed':
       return {
-        text: words.failed(state.task.title),
+        text:
+          taskStatus(state.task) === 'unverified'
+            ? strings().task.unverified(state.task.title)
+            : words.failed(state.task.title),
         aside: clockLabel(state.task.endedAt ?? now),
       }
     case 'caught':
@@ -112,7 +116,7 @@ export function pokeLineOf(state: DeskState, facts: DeskFacts, pokes: number): s
     case 'task':
       return words.running(state.task.title, state.task.statusText || words.almostDone)
     case 'failed':
-      return words.failed
+      return taskStatus(state.task) === 'unverified' ? strings().task.unverified(state.task.title) : words.failed
     case 'caught':
       return words.caught
     case 'nap':

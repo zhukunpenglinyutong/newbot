@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { HarnessEvent } from '../shared/bridge'
 import type { Flow } from '../shared/flow'
+import { locale } from '../shared/language'
 import { strings } from '../shared/strings'
 import type { Store } from './store'
 import { line, OptionalId } from './toolInputs'
@@ -34,8 +35,20 @@ export function saveFlows(store: Store, botId: string, change: (flows: Flow[]) =
   const flows = change(bot.flows)
   const chars = charsOf(flows)
   // a change that shrinks them is always let through, so going over never locks the flows in
-  if (chars > MAX_FLOW_CHARS && chars > charsOf(bot.flows))
-    throw new Error(strings().harness.flowChange.tooLong(MAX_FLOW_CHARS))
+  if (chars > MAX_FLOW_CHARS) {
+    const current = charsOf(bot.flows)
+    if (chars > current) {
+      const format = new Intl.NumberFormat(locale()).format
+      throw new Error(
+        strings().harness.flowChange.tooLong(
+          format(current),
+          format(chars),
+          format(MAX_FLOW_CHARS),
+          format(chars - MAX_FLOW_CHARS),
+        ),
+      )
+    }
+  }
   store.updateBot(botId, { flows })
   return flows
 }

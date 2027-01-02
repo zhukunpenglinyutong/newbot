@@ -43,6 +43,28 @@ export function mayClaimTask(text: string, delta: string, isCheckingSuccess: boo
   return Boolean(taskIdIn(recent) || claimIn(recent.replace(/[*_`]/gu, ''), isCheckingSuccess))
 }
 
+export function endsWithLookup(text: string): boolean {
+  const tail = text.slice(-256).trimEnd().replace(/[*_]/gu, '')
+  const sentence = tail
+    .split(/[。！？!?\n]|\.\s/u)
+    .filter(Boolean)
+    .at(-1)
+    ?.trim()
+  if (!sentence || /[？?]$/u.test(tail) || /[:：].+|如果|等你|假如|确认后|\bif\b/iu.test(sentence)) return false
+  if (/(?:发现|显示|结果是|查到的|核实后|明天|稍后再|\b(?:tomorrow|later|found)\b)/iu.test(sentence)) return false
+  if (
+    /[，,](?!\s*(?:我|看有没有|把|稍等|请稍等|稍后告诉你|查完|等一下|然后|给你))/u.test(
+      sentence.replace(/^(?:好(?:的)?|稍等|请稍等)[，,]\s*/u, ''),
+    )
+  )
+    return false
+  return (
+    /^(?:(?:好(?:的)?|稍等|请稍等)[，,]\s*)?(?:让我|我|马上|现在)(?:会|现在|这就|马上|立刻|就|先|再|来|帮你|给你|去)*(?:(?:把|将).{0,60}?(?:读出来|调出来|拉出来|查出来|列出来|列清楚)|(?:看一下|看看|查看|查一下|查询|查(?=[，,:：]|$)|调取|核查|读取|读一下|核对|检查|翻一下|回看|列一下|列出来|列清楚|查阅))(?!了|过|后)/u.test(
+      sentence,
+    ) || /^(?:let me|i(?:['’]ll| will)) (?:now )?(?:check(?! in\b)|read|look up|review|pull up|list)\b/iu.test(sentence)
+  )
+}
+
 function taskIdIn(text: string) {
   const match = TASK_ID.exec(text)
   if (!match || /\d/u.test(match[0]) || /任务|\btask\b/iu.test(text)) return match

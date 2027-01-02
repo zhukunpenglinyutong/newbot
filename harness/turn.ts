@@ -14,7 +14,9 @@ import type { Activity, Entry } from '../shared/bridge'
 import type { Trace } from '../shared/debug'
 import { askFromTool } from '../shared/decisions'
 import { strings } from '../shared/strings'
+import { chatAction } from './chatAction'
 import { describeError } from './describeError'
+import { lookupReply } from './lookupReply'
 import type { RunModel } from './runModel'
 import type { Store } from './store'
 import { sessionHeaders } from './sessionHeaders'
@@ -32,6 +34,7 @@ interface TurnOptions {
   messages: ModelMessage[]
   tools: ToolSet
   inputs?: Entry[]
+  isCurrent?: () => boolean
   mobileChatReply?: (text: string, delta?: string) => string
   steering?: Experimental_Steering
   requiredAsk?: {
@@ -66,17 +69,26 @@ export async function runTurn(
   options: TurnOptions,
 ): Promise<{ closing?: Paragraph; finishReason?: FinishReason; canReviewTask?: boolean }> {
   const { store, transcriptId, onStreaming = () => {}, onEntry = () => {}, onActivity = () => {} } = options
-  const receipts =
-    transcriptId === options.botId && !options.mobileChatReply && !options.requiredAsk
-      ? taskReceipts(options.botId, store, options.inputs)
-      : undefined
   let closing: Paragraph | undefined
   let finishReason: FinishReason | undefined
+  const lookup = () => {
+    if (finishReason !== 'stop' || halt.signal.aborted || failure || !options.isCurrent?.() || !options.inputs) return
+    return lookupReply(store, options.botId, options.inputs)
+  }
+  const receipts =
+    transcriptId === options.botId && !options.mobileChatReply && !options.requiredAsk
+      ? taskReceipts(options.botId, store, options.inputs, options.isCurrent ? lookup : undefined)
+      : undefined
+  const action = receipts && !options.steering ? chatAction(options) : undefined
   let streamed = ''
   let requestId: string | undefined
   const hasBot = () => Boolean(store.get().bots[options.botId])
   const flush = () => {
-    const text = (receipts?.checked(streamed) ?? options.mobileChatReply?.(streamed) ?? streamed).trim()
+    const text = (
+      receipts?.checked(action?.checked(streamed) ?? streamed) ??
+      options.mobileChatReply?.(streamed) ??
+      streamed
+    ).trim()
     streamed = ''
     onStreaming('')
     if (!text || !hasBot()) return
@@ -97,6 +109,7 @@ export async function runTurn(
     closing = undefined
     if (!hasBot()) return
     const entry = store.append(transcriptId, { kind: 'tool', name, input, output })
+    action?.record(entry)
     receipts?.record(entry)
     onEntry(entry)
   }
@@ -111,7 +124,13 @@ export async function runTurn(
   }
   options.stopSignal?.addEventListener('abort', haltIfIdle, { once: true })
   try {
+    if (action?.localReply && hasBot()) {
+      finishReason = 'stop'
+      onEntry(store.append(transcriptId, { kind: 'bot', text: action.localReply }))
+      return { finishReason }
+    }
     const stopWhen: StopCondition<ToolSet>[] = [stepCountIs(options.maxSteps)]
+    if (action?.steering) stopWhen.push(action.isSettled)
     let steering = options.steering
     let hasAsk = false
     if (options.requiredAsk) {
@@ -130,8 +149,10 @@ export async function runTurn(
       model: options.model.model,
       system: options.system,
       messages: options.messages,
-      tools: options.tools,
-      experimental_steering: steering,
+      tools: action?.tools ?? options.tools,
+      experimental_steering: steering ?? action?.steering,
+      prepareStep: action?.prepareStep,
+      onStepEnd: action?.onStepEnd,
       stopWhen,
       abortSignal: options.abortSignal ? AbortSignal.any([options.abortSignal, halt.signal]) : halt.signal,
       timeout: { firstChunkMs: silenceMs, chunkMs: silenceMs },
@@ -141,7 +162,7 @@ export async function runTurn(
     })
     for await (const raw of result.fullStream) {
       const part =
-        raw.type === 'finish' && hasAsk && raw.finishReason === 'tool-calls'
+        raw.type === 'finish' && (hasAsk || action?.isSettled()) && raw.finishReason === 'tool-calls'
           ? { ...raw, finishReason: 'stop' as const }
           : raw
       options.onPart?.(part)
@@ -162,7 +183,8 @@ export async function runTurn(
           if (options.requiredAsk) break
           if (!streamed) onActivity({ kind: 'typing' })
           streamed = options.mobileChatReply?.(streamed, part.text) ?? streamed + part.text
-          if (!receipts || receipts.preview(streamed, part.text)) onStreaming(streamed)
+          if ((!action || action.preview(streamed)) && (!receipts || receipts.preview(streamed, part.text)))
+            onStreaming(streamed)
           break
         case 'text-end':
           flush()
@@ -224,7 +246,10 @@ export async function runTurn(
     throw error
   } finally {
     flush() // keep whatever was streamed before a failure
-    const notice = hasBot() && receipts?.notice()
+    const notice =
+      !action?.localReply &&
+      hasBot() &&
+      ((finishReason === 'stop' && !failure && !halt.signal.aborted && action?.notice()) || receipts?.notice())
     if (notice) onEntry(store.append(transcriptId, { kind: 'bot', text: notice }))
     options.onTrace(endTrace(trace, Date.now(), failure))
   }

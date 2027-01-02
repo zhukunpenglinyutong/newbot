@@ -31,6 +31,7 @@ export function taskView(task: Task): TaskView {
     miniAppId: task.miniAppId,
     model: task.model?.model,
     failureReason: task.failureReason,
+    unverifiedSeq: task.unverifiedSeq,
     amendments: task.amendments,
   }
 }

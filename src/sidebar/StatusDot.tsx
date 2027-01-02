@@ -13,7 +13,7 @@ export function StatusDot({ kind, size, className = '' }: Props) {
       aria-label={DOT_LABELS[kind]}
       data-kind={kind}
       style={{ width: size, height: size }}
-      className={`grid shrink-0 place-items-center rounded-full text-white data-[kind=busy]:bg-working data-[kind=deciding]:bg-accent data-[kind=failed]:bg-danger data-[kind=waiting]:bg-muted ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full text-white data-[kind=busy]:bg-working data-[kind=deciding]:bg-accent data-[kind=failed]:bg-danger data-[kind=unverified]:bg-warning data-[kind=waiting]:bg-muted ${className}`}
     >
       <Mark kind={kind} />
     </span>
@@ -45,6 +45,7 @@ function Mark({ kind }: { kind: DotKind }) {
           <circle cx="11.3" cy="8" r="1.3" />
         </svg>
       )
+    case 'unverified':
     case 'failed':
       return (
         <svg viewBox="0 0 16 16" className="size-full" aria-hidden="true">

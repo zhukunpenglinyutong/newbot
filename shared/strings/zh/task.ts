@@ -21,6 +21,7 @@ export const task = {
   back: '近况',
   others: '这个 Bot 正在跑的任务',
   open: (title: string) => `查看任务 ${title}`,
+  unverified: (title: string) => `${title} · 待核实`,
   stop: (title: string) => `停下任务 ${title}`,
   phase: {
     waiting: '排队中',
@@ -30,6 +31,7 @@ export const task = {
     stopped: '已停下',
     interrupted: '已中断',
     done: '做完了',
+    unverified: '待核实',
     failed: '没做成',
   },
   now: {

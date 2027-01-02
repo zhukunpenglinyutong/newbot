@@ -1,8 +1,11 @@
 import type { Entry } from '../shared/bridge'
 import { askOf, TaskOffer } from '../shared/decisions'
 import { strings } from '../shared/strings'
+import { isUnverifiedResult, isUnverifiedTask } from '../shared/unverifiedResult'
 import { taskCardOf } from '../shared/taskCard'
-import { claimsExternalAction, mayClaimTask, queriedTaskId, taskStatements } from './claimsTaskSuccess'
+import { claimsExternalAction, endsWithLookup, mayClaimTask, queriedTaskId, taskStatements } from './claimsTaskSuccess'
+import { isTaskRequest } from './isTaskRequest'
+import { isFollowUp } from './lookupReply'
 import type { Store } from './store'
 import { isBareConfirmation } from './taskOffer'
 
@@ -10,6 +13,7 @@ export function taskReceipts(
   botId: string,
   store: Pick<Store, 'task' | 'taskDecision' | 'unfinishedTasks'>,
   inputs: Entry[] = [],
+  lookup?: () => string | undefined,
 ) {
   const results = inputs.filter((entry) => entry.kind === 'task-result')
   const isReport = results.length > 0 && inputs.length === results.length
@@ -38,6 +42,9 @@ export function taskReceipts(
   const isStatus = statusId !== undefined
   const isConfirmation = Boolean(request && isBareConfirmation(request))
   const hasExternalRequest = Boolean(request && !isStatus && requestsExternalAction(request, isConfirmation))
+  const isFollowUpRequest = request && !isTranslation && (request.quote || isFollowUp(request.text))
+  const isNewRequest = request && !isFollowUpRequest && isTaskRequest(request.text)
+  const hasUnverifiedReport = isReport && results.some(isUnverifiedResult)
   const created = new Map<string, string>()
   const duplicates = new Set<string>()
   const failures = new Set<string>()
@@ -46,6 +53,7 @@ export function taskReceipts(
   let hasClaim = false
   let hasFalseSuccess = false
   let hasLookup = false
+  let pendingLookup = Boolean(lookup && (hasUnverifiedReport || isFollowUpRequest))
   let hasTool = false
   let hasExplanation = false
   let needsApproval = false
@@ -64,12 +72,14 @@ export function taskReceipts(
 
   function record(entry: Entry) {
     if (entry.kind !== 'tool') return
+    const isHistory = entry.name === 'search_history' || entry.name === 'read_history'
+    pendingLookup = Boolean(lookup && isHistory)
     hasTool = true
     if (entry.name === 'ask_user') {
       const ask = askOf(entry)
       if (ask?.kind === 'question' && ask.question.task) proposal = { seq: entry.seq, offer: ask.question.task.offer }
     }
-    if (entry.name === 'search_history' || entry.name === 'read_history') hasLookup = false
+    if (isHistory) hasLookup = false
     if (entry.name !== 'start_task') return
     if (
       entry.output &&
@@ -115,12 +125,20 @@ export function taskReceipts(
   function preview(text: string, delta: string) {
     if (isWithheld || hasFailedResult) return false
     isWithheld = Boolean(proposal) || mayClaimTask(text, delta, isCheckingSuccess() || hasExternalRequest)
-    return !isWithheld
+    return !isWithheld && !(lookup && endsWithLookup(text))
   }
 
   function checked(text: string) {
     isWithheld = false
-    if (isTranslation && !hasTool) return text
+    if (!text.trim() || (isTranslation && !hasTool)) return text
+    pendingLookup = Boolean(lookup && endsWithLookup(text))
+    if (pendingLookup) {
+      if (statusId || hasExternalRequest || proposal || created.size || isNewRequest) {
+        pendingLookup = false
+        hasLookup = true
+      }
+      return ''
+    }
     const kept: string[] = []
     const isSettled = proposal && CONFIRMATION.test(text) && store.taskDecision(botId, proposal.seq)
     for (const statement of taskStatements(text, isCheckingSuccess())) {
@@ -144,6 +162,7 @@ export function taskReceipts(
     if (hasActiveTask && !failures.size) return words.taskAlreadyActive
     if (hasFalseSuccess) return words.taskResultUnknown
     if (needsApproval && !proposal && !created.size) return words.taskNeedsApproval
+    if (pendingLookup && !hasClaim && !failures.size && !proposal && !created.size) return lookup?.()
     if (!hasClaim && !hasLookup && (isReport || hasExplanation || !failures.size)) return
     if (proposal && !created.size) {
       const decision = store.taskDecision(botId, proposal.seq)?.taskDecision
@@ -159,6 +178,8 @@ export function taskReceipts(
       if (!statusId) return words.taskStatusUnknown
       const current = store.task(statusId)
       if (current?.requestedBy !== botId || current.id !== statusId) return words.taskStatusUnknown
+      if (isUnverifiedTask(current))
+        return lookup ? lookup() : words.taskStatus(statusId, strings().task.phase.unverified)
       const phase = current.status === 'running' && current.isStopRequested ? 'stopping' : current.status
       return words.taskStatus(statusId, strings().task.phase[phase])
     }

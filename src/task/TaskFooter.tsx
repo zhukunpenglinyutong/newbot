@@ -120,6 +120,8 @@ export function TaskFooter({ botId, task, phase, name, isConfirming, onConfirmin
       )
     case 'stopping':
       return <Bar>{line(words.stopping)}</Bar>
+    case 'unverified':
+      return null
     case 'stopped':
     case 'interrupted':
     case 'failed':

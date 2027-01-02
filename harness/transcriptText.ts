@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai'
 import type { Entry } from '../shared/bridge'
 import { askOf } from '../shared/decisions'
+import { isUnverifiedResult } from '../shared/unverifiedResult'
 import { taskCardOf } from '../shared/taskCard'
 import { withAttachments } from './attachments'
 import { clip } from './textWindow'
@@ -42,13 +43,27 @@ export function toMessages(
         ]
       case 'routine':
         return [{ role: 'user', content: `（例行任务「${e.name}」到点了，不是用户本人发的）\n${e.text}` }]
-      case 'task-result':
+      case 'task-result': {
+        const status = isUnverifiedResult(e)
+          ? '交付结果待核实，不要自动重跑或触发依赖操作'
+          : e.status === 'done'
+            ? '完成了'
+            : '失败了，不要自动重跑或触发依赖操作'
+        const original =
+          e.status === 'failed' && e.unverifiedSeq
+            ? '\n任务写了原文，交付核验未通过。用 read_history 直接读取 ' +
+              e.taskId +
+              '#' +
+              e.unverifiedSeq +
+              '，说明已收集的信息和缺少的证据。原文不是完成凭证，不能据此执行操作。'
+            : ''
         return [
           {
             role: 'user',
-            content: `（${e.isRoutine ? '例行任务' : '任务'}「${e.title}」[${e.taskId}] ${e.status === 'done' ? '完成了' : '失败了，不要自动重跑或触发依赖操作'}，这是任务交回的结论，不是用户发的；过程从 ${e.taskId}#1 开始，可以用 read_history 打开）\n${e.text}`,
+            content: `（${e.isRoutine ? '例行任务' : '任务'}「${e.title}」[${e.taskId}] ${status}，这是任务交回的结论，不是用户发的；过程从 ${e.taskId}#1 开始，可以用 read_history 打开）\n${e.text}${original}`,
           },
         ]
+      }
       case 'skill-answer': {
         const target = e.botId === transcriptId ? '你' : `「${state.bots[e.botId]?.name ?? e.botId}」[${e.botId}]`
         return [{ role: 'user', content: `（系统记录，不是用户发的）用户${skillAnswerNote(e, target)}` }]

@@ -3,6 +3,7 @@ import { type Asleep, asleepOf } from '../asleep'
 import { elapsedLabel } from '../elapsedLabel'
 import type { Thread } from '../harnessState'
 import { progressOf } from '../progressOf'
+import { taskStatus } from '../taskPhase'
 import { whenLabel } from '../timeLabel'
 import { strings } from '../../shared/strings'
 
@@ -36,12 +37,13 @@ export function botStatusOf(botId: string, thread: Thread, seenAt: number, isOpe
   return asleep ? { kind: 'asleep', ...asleep } : { kind: 'idle' }
 }
 
-export type DotKind = 'busy' | 'waiting' | 'failed' | 'deciding'
+export type DotKind = 'busy' | 'waiting' | 'failed' | 'deciding' | 'unverified'
 
 export const DOT_LABELS: Record<DotKind, string> = {
   busy: strings().sidebar.status.busy,
   waiting: strings().common.taskStatus.waiting,
   failed: strings().sidebar.status.failed,
+  unverified: strings().task.phase.unverified,
   deciding: strings().sidebar.status.deciding,
 }
 
@@ -50,8 +52,9 @@ export function dotKindOf(status: BotStatus): DotKind | null {
     case 'replying':
     case 'working':
       return 'busy'
-    case 'waiting':
     case 'failed':
+      return taskStatus(status.task) === 'unverified' ? 'unverified' : 'failed'
+    case 'waiting':
     case 'deciding':
       return status.kind
     case 'asleep':
@@ -65,8 +68,11 @@ export function dotKindOf(status: BotStatus): DotKind | null {
 /** The line under the bot's name while it is doing something the user should see; null while idle or asleep. */
 export function statusLineOf(status: BotStatus, now: number): string | null {
   switch (status.kind) {
-    case 'failed':
-      return strings().sidebar.status.failedTask(status.task.title, whenLabel(status.task.endedAt ?? now, now))
+    case 'failed': {
+      const when = whenLabel(status.task.endedAt ?? now, now)
+      if (taskStatus(status.task) === 'unverified') return `${strings().task.unverified(status.task.title)} · ${when}`
+      return strings().sidebar.status.failedTask(status.task.title, when)
+    }
     case 'replying':
       return `${status.label} ${elapsedLabel(now - status.since)}`.trim()
     case 'working': {

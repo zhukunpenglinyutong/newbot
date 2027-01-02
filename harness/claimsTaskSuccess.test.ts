@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { claimsTaskSuccess } from './claimsTaskSuccess'
+import { claimsTaskSuccess, endsWithLookup } from './claimsTaskSuccess'
 
 it.each([
   '执行完成。',
@@ -43,4 +43,53 @@ it.each([
   '```text\n已完成\n```',
 ])('does not promote an explanation, an analysis or an unconfirmed outcome to success (%s)', (text) => {
   expect(claimsTaskSuccess(text)).toBe(false)
+})
+
+it.each([
+  '两个任务都被终止了。我先看一下它们各自的进度，看有没有把数据留下来：',
+  '我把它的过程读出来，把已经拿到的数据和「还差哪一步」给你列清楚：',
+  '我现在就把过程读出来：',
+  '我这就核对一下任务的执行记录。',
+  '我来读一下历史，稍等。',
+  '我马上帮你查一下。',
+  '我给你列一下：',
+  '我现在去查看这次的任务记录。',
+  '稍等，我来调取执行记录。',
+  '我会去核查一下。',
+  '我先把两个任务的执行日志拉出来对照一下。',
+  '马上帮你把结果列出来：',
+  '让我看看之前的任务记录。',
+  'I’ll check the task history now.',
+  'Let me read the previous results:',
+])('detects a reply that ends before the promised lookup (%s)', (text) => {
+  expect(endsWithLookup(text)).toBe(true)
+})
+
+it.each([
+  '我已经读过记录了。',
+  '我先看一下进度，三个任务都正常。',
+  '我查看了记录，最后有两个结果。',
+  '我来列一下，甲站 0.18，乙站 0.22。',
+  '我检查后发现该文件不存在。',
+  'I will check it tomorrow if needed.',
+  'I will check in tomorrow.',
+  '我先看一下是哪类问题？',
+  '我先看看吧，你不用再发了。',
+  '我先看一下进度：已完成三项。',
+  '你让我去查的问题是什么？',
+  '我来列一下：\n- 甲站 0.18\n- 乙站 0.22',
+  '如果你同意，我再查一下。',
+  '等你确认后我再查记录。',
+  '我可以帮你查一下。',
+  '我不能读取这些记录。',
+  '我先看了一下，已找到两份记录。',
+  '他说：“我现在就把过程读出来：”',
+  '示例：我现在就把过程读出来：',
+  '> 我来查一下。',
+  '```\n我现在就把过程读出来：\n```',
+  'I checked the task history.',
+  'I will check the history if you confirm.',
+  'I’ll check the task history: here are two entries.',
+])('preserves an answer or quoted example (%s)', (text) => {
+  expect(endsWithLookup(text)).toBe(false)
 })

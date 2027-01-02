@@ -3,6 +3,7 @@ import { relative } from 'node:path'
 import { z } from 'zod'
 import { strings } from '../shared/strings'
 import { TASK_EVIDENCE_MAX_ITEMS, TaskEvidence } from '../shared/taskEvidence'
+import type { TaskProcess } from '../shared/taskProcess'
 import { claimsExternalAction, claimsTaskSuccess } from './claimsTaskSuccess'
 import { githubAction } from './githubAction'
 import { githubEvidence } from './githubEvidence'
@@ -23,7 +24,12 @@ export function taskEvidence(
   const pending = new Set(tools)
   const remote = github && githubEvidence(github, startedAt)
   let isRemoteChanged = false
-  const failures = new Map<string, string>()
+  const failures = new Map<string, { name: string; command?: ReturnType<typeof failedCommand> }>()
+  let commandAttempts = 0
+  let successfulCommands = 0
+  let canMatchUnwrappedRead = /^(?:(?:请|帮我)?(?:这是|做)?(?:一次)?【?纯?只读|(?:please )?read[- ]only\b)/iu.test(
+    brief.trim(),
+  )
   let hasOperation = false
   const isInspection =
     /^(?:请|帮我)?(?:只读|核对|查询|检查|预检|(?:please )?(?:read.only|verify|inspect|check)\b)/iu.test(brief.trim())
@@ -31,6 +37,7 @@ export function taskEvidence(
 
   function amend(text: string | undefined) {
     if (!text) return
+    canMatchUnwrappedRead = false
     const change = text.trim().replace(/[。.!！]+$/u, '')
     const revised = expectedOutputs(change.replace(/^(?:改为|改成|换成|改要求[:：])\s*/u, ''))
     if (revised.files.length) targets = revised.files.map((file) => fileCheck(file, workspace, Date.now()))
@@ -51,17 +58,27 @@ export function taskEvidence(
 
   function record(name: string, input: unknown, output: unknown) {
     if (name === 'set_status') return
-    const operation = operationKey(name, input, workspace)
+    const command = name === 'run_command' ? Command.safeParse(input).data?.command.trim() : undefined
+    const operation = operationKey(name, input, workspace, command)
+    if (name === 'run_command') commandAttempts++
     if (!isSuccess(name, output)) {
-      failures.set(operation ?? name, name)
+      failures.set(operation ?? name, {
+        name,
+        command: command ? failedCommand(command, output, commandAttempts, successfulCommands) : undefined,
+      })
       return
     }
     failures.delete(operation ?? name)
     if (operation) hasOperation = true
     if (name === 'read_file' || name === 'fetch_url' || (name === 'run_command' && !operation)) hasRead = true
-    if (name === 'run_command' && inferred.commands.size) {
-      const command = z.object({ command: z.string() }).safeParse(input).data?.command.trim()
+    if (name === 'run_command') {
+      successfulCommands++
       if (command) inferred.commands.delete(command)
+      if (command && canMatchUnwrappedRead) {
+        for (const [key, failure] of failures) {
+          if (failure.command?.retry === command && !inferred.commands.has(failure.command.line)) failures.delete(key)
+        }
+      }
     }
     pending.delete(name)
     remote?.record(name, input, output)
@@ -82,14 +99,28 @@ export function taskEvidence(
       targets.find((target) => !target.isDelivered())?.file ??
       pending.values().next().value
     if (outstanding) return outstanding
-    if (failures.size && claimsTaskSuccess(conclusion)) {
-      for (const [key, name] of failures) {
+    if (failures.size) {
+      const claimsSuccess = claimsTaskSuccess(conclusion)
+      const explainsFailure =
+        /失败|未成功|\bfailed\b/iu.test(conclusion) && /分析|说明|解释|\b(?:analysis|explanation)\b/iu.test(conclusion)
+      for (const [key, { name }] of failures) {
         if (remote && key.startsWith('github:')) continue
-        if ((!hasOperation && !remote) || key !== name) return name
+        if (key !== name && (claimsSuccess || (name === 'run_command' && !explainsFailure))) return name
+        if (!hasOperation && !remote && claimsSuccess) return name
       }
     }
     if (!hasOperation && !remote && claimsExternalAction(conclusion)) {
       if (!isInspection || !hasRead || /(?:我|我们)(?:已|刚)|\b(?:I|we)\b/iu.test(conclusion)) return task.title
+    }
+  }
+
+  function commandFailure() {
+    for (const [key, { command }] of failures) {
+      if (!command || (remote && key.startsWith('github:'))) continue
+      if (inferred.commands.size && !inferred.commands.has(command.line)) continue
+      if (!inferred.commands.size && key === 'run_command' && (hasOperation || remote)) continue
+      const { attempt, exitCode, isTimeoutMissing } = command
+      return { attempt, laterSuccesses: successfulCommands - command.successes, exitCode, isTimeoutMissing }
     }
   }
 
@@ -98,6 +129,7 @@ export function taskEvidence(
     amend,
     record,
     missing,
+    commandFailure,
     github:
       github ??
       (inferred.pull || inferred.workflow || inferred.tag
@@ -120,13 +152,45 @@ export function taskTargets(brief: string, evidence: TaskEvidence | undefined, r
   return evidence
 }
 
-function operationKey(name: string, input: unknown, workspace: Workspace) {
+const Command = z.object({ command: z.string() })
+const CommandError = z.object({ error: z.string() })
+
+function failedCommand(line: string, output: unknown, attempt: number, successes: number) {
+  const error = CommandError.safeParse(output).data?.error ?? ''
+  const prefix = /^(?:Error: )?命令失败，退出码 (\d{1,3})(?:：\r?\n|$)/u.exec(error)
+  const exitCode = prefix ? Number(prefix[1]) : undefined
+  const isTimeoutMissing =
+    exitCode === 127 &&
+    /^timeout[ \t]/u.test(line) &&
+    /^(?:\/bin\/)?(?:sh|bash): (?:(?:line )?\d+: )?timeout: (?:command )?not found(?:\r?\n|$)/u.test(
+      error.slice(prefix?.[0].length),
+    )
+  const retry = isTimeoutMissing
+    ? /^timeout[ \t]+\d+[smhd]?[ \t]+((?:\/bin\/)?sh -c '[^']*'|[\w./-]+(?:[ \t]+[\w./:=-]+)*)$/u.exec(line)?.[1]
+    : undefined
+  return { line, attempt, successes, exitCode, isTimeoutMissing, retry }
+}
+
+export function recordedCommandFailure(process: TaskProcess) {
+  if (process.dropped) return
+  const calls = process.steps.filter((step) => step.kind === 'tool' && step.tool === 'run_command')
+  const index = calls.findIndex((step) => step.kind === 'tool' && step.error)
+  const first = calls[index]
+  if (first?.kind !== 'tool' || !first.error) return
+  const attempt = index + 1
+  const { exitCode, isTimeoutMissing } = failedCommand(first.target ?? '', { error: first.error }, attempt, 0)
+  const laterSuccesses = calls
+    .slice(attempt)
+    .filter((step) => step.kind === 'tool' && step.endedAt !== null && step.error === null).length
+  return { attempt, laterSuccesses, exitCode, isTimeoutMissing }
+}
+
+function operationKey(name: string, input: unknown, workspace: Workspace, command?: string) {
   if (name === 'write_file' || name === 'edit_file') {
     const path = z.object({ path: z.string() }).safeParse(input).data?.path
     if (path) return 'file:' + workspace.locate(path)
   }
   if (name === 'run_command') {
-    const command = z.object({ command: z.string() }).safeParse(input).data?.command.trim()
     if (!command) return
     const github = githubAction(command)
     if (github) return 'github:' + github.key

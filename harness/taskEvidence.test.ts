@@ -204,6 +204,103 @@ it('does not count an unrelated command as execution of the requested command', 
   expect(evidence.missing()).toBeUndefined()
 })
 
+const missingTimeout = { error: 'Error: 命令失败，退出码 127：\n/bin/sh: timeout: command not found\n' }
+
+it.each(['ls -l /tmp', "/bin/sh -c 'ls /tmp && pwd'", 'python3 check.py'])(
+  'recognizes a successful read-only retry of %s after the timeout executable was missing',
+  (command) => {
+    const check = taskEvidence({ ...task, evidence: undefined }, '这是一次【只读摸底】', workspace)
+    check.record('run_command', { command: 'timeout 90 ' + command }, missingTimeout)
+    check.record('run_command', { command }, 'rows')
+    expect(check.missing('摸底已完成。')).toBeUndefined()
+    expect(check.commandFailure()).toBeUndefined()
+  },
+)
+
+it.each([
+  'echo python3 check.py',
+  'python3 check.py --other',
+  'python3 wrapper.py 90 "python3 check.py"',
+  'python3 check.py || true',
+])('does not treat %s as proof that the original read ran', (command) => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '只读核对数据', workspace)
+  check.record('run_command', { command: 'timeout 90 python3 check.py' }, missingTimeout)
+  check.record('run_command', { command }, 'OK')
+  expect(check.missing('摸底已完成。')).toBe('run_command')
+})
+
+it.each([
+  ['只读核对数据', { error: 'Error: 命令失败，退出码 124' }],
+  ['只读核对数据', { error: 'Error: 命令失败，退出码 127：\n/bin/sh: other: command not found' }],
+  ['执行命令 timeout 90 python3 check.py', missingTimeout],
+  ['核对并修改配置', missingTimeout],
+])(
+  'does not substitute an unwrapped command when the evidence does not establish a read-only retry (%s)',
+  (brief, output) => {
+    const check = taskEvidence({ ...task, evidence: undefined }, brief, workspace)
+    check.record('run_command', { command: 'timeout 90 python3 check.py' }, output)
+    check.record('run_command', { command: 'python3 check.py' }, 'OK')
+    expect(check.missing('已完成。')).toBe('run_command')
+  },
+)
+
+it('keeps an unverified operation outstanding even when the conclusion avoids success keywords', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '推送修复到远程', workspace)
+  check.record('run_command', { command: 'git push' }, { error: 'failed' })
+  check.record('run_command', { command: 'git status' }, 'clean')
+  expect(check.missing('结果如下。')).toBe('run_command')
+})
+
+it('counts commands alone and discloses only the exit code and the number of later successful commands', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '只读核对', workspace)
+  check.record('run_command', { command: 'pwd' }, 'workspace')
+  check.record('set_status', { text: '查询中' }, { ok: true })
+  check.record('run_command', { command: 'timeout 90 python3 check.py' }, missingTimeout)
+  check.record('run_command', { command: 'second --secret' }, { error: 'Error: 命令失败，退出码 1：\nsecret' })
+  check.record('read_file', { path: 'result.txt' }, 'results')
+  check.record('run_command', { command: 'another' }, 'OK')
+  expect(check.commandFailure()).toEqual({ attempt: 2, laterSuccesses: 1, exitCode: 127, isTimeoutMissing: true })
+  check.record('run_command', { command: 'python3 check.py' }, 'OK')
+  expect(check.commandFailure()).toEqual({ attempt: 3, laterSuccesses: 2, exitCode: 1, isTimeoutMissing: false })
+  check.record('run_command', { command: 'second --secret' }, 'OK')
+  expect(check.commandFailure()).toBeUndefined()
+})
+
+it('does not associate another failed command with a required command that was never attempted', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '执行命令 npm test', workspace)
+  check.record('run_command', { command: 'probe' }, missingTimeout)
+  expect(check.missing('已完成。')).toBe('run_command')
+  expect(check.commandFailure()).toBeUndefined()
+})
+
+it('does not parse an embedded diagnostic from an arbitrary tool error', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '只读核对', workspace)
+  check.record('run_command', { command: 'timeout 90 probe' }, { error: 'unknown\n' + missingTimeout.error })
+  expect(check.commandFailure()).toEqual({ attempt: 1, laterSuccesses: 0, isTimeoutMissing: false })
+})
+
+it('does not remove an explicit timeout requirement after a successful unwrapped inspection', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '只读核对。执行命令 timeout 90 ls', workspace)
+  check.record('run_command', { command: 'timeout 90 ls' }, missingTimeout)
+  check.record('run_command', { command: 'ls' }, 'one row')
+  expect(check.missing('已完成。')).toBe('run_command')
+  expect(check.commandFailure()).toMatchObject({ attempt: 1, laterSuccesses: 1 })
+})
+
+it('does not carry a read-only exception into an amended operation', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '做一次纯只读检查', workspace)
+  check.amend('把数据发布出去')
+  check.record('run_command', { command: 'timeout 90 publish' }, missingTimeout)
+  check.record('run_command', { command: 'publish' }, 'ok')
+  expect(check.missing('已发布。')).toBe('run_command')
+})
+
+it('does not turn a failed read-only probe into a required operation for a text answer', () => {
+  const check = taskEvidence({ ...task, evidence: undefined }, '说明已有信息', workspace)
+  check.record('read_file', { path: 'missing.md' }, { error: 'missing' })
+  expect(check.missing('本轮无变化。')).toBeUndefined()
+})
+
 it('keeps an explicit workflow requirement when only the PR was declared', () => {
   const github = { repository: 'org/project', pullNumber: 1697 }
   const evidence = taskEvidence(

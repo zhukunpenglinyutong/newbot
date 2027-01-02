@@ -184,6 +184,7 @@ export const TaskResult = z.object({
   title: z.string(),
   status: z.enum(['done', 'failed']),
   text: z.string(),
+  unverifiedSeq: z.number().int().positive().optional(),
   isClipped: z.literal(true).optional(), // the chat holds a preview; the task's last entry holds the full conclusion
   flowId: z.string().optional(), // the flow of this chat's bot the task followed
   model: z.string().optional(), // what it ran on, absent on results from before it was recorded
@@ -404,6 +405,7 @@ export interface TaskView {
   miniAppId?: string // the mini app of its bot it changes
   model?: string // what it is set to run on; undefined: the main model
   failureReason?: string // why it failed, when it did
+  unverifiedSeq?: number
   amendments?: z.infer<typeof TaskAmendment>[]
 }
 

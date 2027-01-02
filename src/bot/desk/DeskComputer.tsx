@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react'
 import type { Bot } from '../../../shared/bot'
+import { taskStatus } from '../../taskPhase'
 import { bodyOf } from '../BotAvatar'
 import type { DeskState } from '../deskState'
 import { DESK_COLORS } from './deskColors'
@@ -111,7 +112,9 @@ function ScreenContent({ bot, state, height }: { bot: Bot; state: DeskState; hei
         <Verdict
           middle={middle}
           color="#e5242a"
-          label={strings().desk.computer.failed}
+          label={
+            taskStatus(state.task) === 'unverified' ? strings().task.phase.unverified : strings().desk.computer.failed
+          }
           labelColor="#ffb3b5"
           isDone={false}
         />

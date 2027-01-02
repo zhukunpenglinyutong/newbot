@@ -4,6 +4,7 @@ import type { Flow } from '../../shared/flow'
 import { strings } from '../../shared/strings'
 import { ELAPSED_REFRESH_MS } from '../elapsedLabel'
 import { useNavigation } from '../NavigationContext'
+import { taskStatus, taskStatusLabel } from '../taskPhase'
 import { taskProgressLabel } from '../taskProgressLabel'
 import { dateTimeLabel } from '../timeLabel'
 import { Icon } from '../ui/Icon'
@@ -139,12 +140,12 @@ function FlowDetail({ botId, flow, runs, onClose }: DetailProps) {
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-md text-ink">{task.title}</span>
                     <small
-                      data-status={task.status}
+                      data-status={taskStatus(task)}
                       className="truncate text-sm text-muted data-[status=failed]:text-danger"
                     >
                       {isUnfinished(task)
                         ? taskProgressLabel(task, now)
-                        : `${strings().common.taskStatus[task.status]} · ${dateTimeLabel(task.endedAt ?? task.createdAt)}`}
+                        : `${taskStatusLabel(taskStatus(task))} · ${dateTimeLabel(task.endedAt ?? task.createdAt)}`}
                     </small>
                   </span>
                   <span className="text-muted">

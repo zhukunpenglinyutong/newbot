@@ -53,21 +53,21 @@ export function BotStatusCard({ bot, thread, status, anchor }: Props) {
         <span className="flex min-w-0 flex-col leading-[1.4]">
           <strong className="truncate text-md font-semibold">{bot.name}</strong>
           <span
-            data-kind={status.kind}
+            data-kind={dotKind}
             className="text-muted data-[kind=deciding]:text-accent data-[kind=failed]:text-danger"
           >
             {stateLabelOf(status, dotKind)}
           </span>
         </span>
       </header>
-      {status.kind === 'failed' && (
-        <Part title={strings().sidebar.status.failed}>
+      {status.kind === 'failed' && dotKind && (
+        <Part title={DOT_LABELS[dotKind]}>
           <Item
-            mark={<StatusDot kind="failed" size={14} />}
+            mark={<StatusDot kind={dotKind} size={14} />}
             title={status.task.title}
             meta={whenLabel(status.task.endedAt ?? now, now)}
             detail={status.task.failureReason}
-            isDanger
+            isDanger={dotKind === 'failed'}
           />
         </Part>
       )}

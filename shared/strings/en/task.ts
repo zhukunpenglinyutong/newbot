@@ -23,6 +23,7 @@ export const task: Strings['task'] = {
   back: 'Activity',
   others: 'Tasks this bot is running',
   open: (title) => `Open task ${title}`,
+  unverified: (title) => `${title} · Unverified`,
   stop: (title) => `Stop task ${title}`,
   phase: {
     waiting: 'Queued',
@@ -32,6 +33,7 @@ export const task: Strings['task'] = {
     stopped: 'Stopped',
     interrupted: 'Interrupted',
     done: 'Done',
+    unverified: 'Unverified',
     failed: 'Failed',
   },
   now: {

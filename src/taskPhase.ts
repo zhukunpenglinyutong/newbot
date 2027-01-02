@@ -1,13 +1,14 @@
-import { canControlTask, type TaskView } from '../shared/bridge'
+import { canControlTask, type TaskStatus, type TaskView } from '../shared/bridge'
 import { locale } from '../shared/language'
 import { strings } from '../shared/strings'
 import type { TaskProcess } from '../shared/taskProcess'
+import { isUnverifiedTask } from '../shared/unverifiedResult'
 
 export const STALL_AFTER_MS = 2 * 60_000 // a coding agent deep in thought still reports every few seconds
 export const QUIET_AFTER_MS = 10_000
 
 /** Where a task stands: at work, held up, or over and how. */
-export type TaskPhase = 'waiting' | 'running' | 'stalled' | 'stopping' | 'stopped' | 'interrupted' | 'done' | 'failed'
+export type TaskPhase = TaskStatus | 'unverified' | 'stalled' | 'stopping'
 
 /** Where a task stands at `now`; stallAfterMs: how long it may say nothing before it is called stuck. */
 export function taskPhase(
@@ -16,7 +17,8 @@ export function taskPhase(
   now: number,
   stallAfterMs = STALL_AFTER_MS,
 ): TaskPhase {
-  switch (task.status) {
+  const status = taskStatus(task)
+  switch (status) {
     case 'waiting':
       return 'waiting'
     case 'running':
@@ -26,10 +28,20 @@ export function taskPhase(
     case 'interrupted':
     case 'done':
     case 'failed':
-      return task.status
+    case 'unverified':
+      return status
     default:
-      return task.status satisfies never
+      return status satisfies never
   }
+}
+
+export function taskStatus(task: TaskView): TaskStatus | 'unverified' {
+  if (isUnverifiedTask(task)) return 'unverified'
+  return task.status
+}
+
+export function taskStatusLabel(status: ReturnType<typeof taskStatus>) {
+  return status === 'unverified' ? strings().task.phase.unverified : strings().common.taskStatus[status]
 }
 
 export function amendmentStatus(task: TaskView, isDelivered: boolean): string {
@@ -80,6 +92,8 @@ export function nowText(task: TaskView, process: TaskProcess | undefined, phase:
       return words.interrupted
     case 'done':
       return words.done(durationLabel(tookOf(task, now)))
+    case 'unverified':
+      return strings().task.phase.unverified
     case 'failed':
       return words.failed(task.failureReason ?? '')
     default:

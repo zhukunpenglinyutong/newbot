@@ -1,4 +1,4 @@
-import { type BotStatus, statusLineOf } from './botStatus'
+import { type BotStatus, dotKindOf, statusLineOf } from './botStatus'
 
 interface Props {
   status: BotStatus
@@ -12,7 +12,7 @@ export function StatusLine({ status, now }: Props) {
   return (
     <small
       data-live={status.kind !== 'failed' || undefined}
-      data-failed={status.kind === 'failed' || undefined}
+      data-failed={dotKindOf(status) === 'failed' || undefined}
       data-deciding={status.kind === 'deciding' || undefined}
       className="min-w-0 truncate text-sm text-muted data-deciding:text-accent data-failed:text-danger data-live:text-soft"
     >

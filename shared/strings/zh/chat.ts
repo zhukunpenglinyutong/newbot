@@ -31,6 +31,7 @@ export const chat = {
     taskStartedFor: (title: string, name: string) => `开了任务「${title}」，交给 ${name}`,
     taskDone: (title: string) => `${title} · 已完成`,
     taskFailed: (title: string) => `${title} · 失败`,
+    unverifiedText: '未核实的任务原文',
     tableRows: (rows: number) => `表格 · ${rows} 行`,
     taskModel: (model: string) => `任务模型 · ${model}`,
     readingConclusion: '正在读取完整结论…',

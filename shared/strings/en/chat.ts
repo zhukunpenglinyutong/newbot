@@ -35,6 +35,7 @@ export const chat: Strings['chat'] = {
     taskStartedFor: (title, name) => `Started task “${title}” for ${name}`,
     taskDone: (title) => `${title} · Done`,
     taskFailed: (title) => `${title} · Failed`,
+    unverifiedText: 'Unverified task response',
     tableRows: (rows) => `Table · ${plural(rows, 'row')}`,
     taskModel: (model) => `Task model · ${model}`,
     readingConclusion: 'Reading the full result…',

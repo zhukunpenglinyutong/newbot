@@ -158,6 +158,8 @@ function EndStep({ task, phase, at }: { task: TaskView; phase: TaskPhase; at: nu
       return null
     case 'done':
       return <Step icon="done" main={words.done} sub={words.delivered} at={at} />
+    case 'unverified':
+      return <Step icon="unverified" main={strings().task.phase.unverified} sub={task.failureReason} at={at} />
     case 'failed':
       return <Step icon="failed" main={words.failed} sub={task.failureReason} isFailed at={at} />
     case 'stopping':
@@ -171,7 +173,7 @@ function EndStep({ task, phase, at }: { task: TaskView; phase: TaskPhase; at: nu
   }
 }
 
-type StepIcon = IconName | 'on' | 'stalled' | 'done' | 'failed'
+type StepIcon = IconName | 'on' | 'stalled' | 'done' | 'failed' | 'unverified'
 
 interface StepProps {
   icon: StepIcon
@@ -212,6 +214,8 @@ function StepMark({ icon }: { icon: StepIcon }) {
       )
     case 'done':
       return <Disc className="bg-working/15 text-working" icon="check" />
+    case 'unverified':
+      return <Disc className="bg-warning/10 text-warning" icon="help" />
     case 'failed':
       return <Disc className="bg-danger/10 text-danger" icon="close" />
     case 'stop':

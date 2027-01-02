@@ -64,6 +64,7 @@ function trackOf(phase: TaskPhase, silence: number) {
     case 'running':
       return silence < QUIET_AFTER_MS ? 'live' : 'quiet'
     case 'stalled':
+    case 'unverified':
       return 'warn'
     case 'done':
       return 'done'
@@ -91,6 +92,7 @@ function Caption({ task, process, phase, now, runningLimit }: Omit<Props, 'onWai
         return words.interrupted
       case 'done':
         return words.done(clockLabel(task.endedAt ?? now))
+      case 'unverified':
       case 'failed':
         return task.failureReason ?? ''
       case 'stalled':

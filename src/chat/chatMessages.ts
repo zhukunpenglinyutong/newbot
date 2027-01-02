@@ -6,6 +6,7 @@ import { timeLabel } from '../timeLabel'
 import type { Thread } from '../harnessState'
 import { strings } from '../../shared/strings'
 import { taskCardOf } from '../../shared/taskCard'
+import { isUnverifiedResult } from '../../shared/unverifiedResult'
 
 // seq and at: the entry it shows, which can be replied to, deleted and shared; none for the greeting and the reply being streamed
 export type Message =
@@ -29,7 +30,8 @@ export type Message =
       taskId: string
       text: string
       result: string
-      resultSeq?: number // the chat entry to open for a full conclusion when result is only a preview
+      resultSeq?: number
+      isUnverified?: true
       time: string
       model?: string
       isRoutine?: boolean
@@ -120,7 +122,12 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
         return [...divider, { kind: 'note', text: strings().chat.messages.routineStarted(e.name) }]
       case 'task-result': {
         const words = strings().chat.messages
-        const label = e.status === 'done' ? words.taskDone(e.title) : words.taskFailed(e.title)
+        const isUnverified = isUnverifiedResult(e)
+        const label = isUnverified
+          ? strings().task.unverified(e.title)
+          : e.status === 'done'
+            ? words.taskDone(e.title)
+            : words.taskFailed(e.title)
         const text = e.fallbackFrom ? label + words.ranOnFallback(e.fallbackFrom) : label
         // Old previews only had the model's read_history hint. Never follow refs from the text.
         const hint = /… ?\p{Ps}[^…\n]*\p{Pe}$/u.exec(e.text)
@@ -146,7 +153,8 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
             taskId: e.taskId,
             text,
             result: clipped && hasHint ? e.text.slice(0, hint.index + 1) : e.text,
-            resultSeq: clipped ? e.seq : undefined,
+            resultSeq: clipped || isUnverified ? e.seq : undefined,
+            isUnverified: isUnverified || undefined,
             time,
             report: report && {
               kind: report.kind,

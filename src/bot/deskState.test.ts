@@ -46,6 +46,13 @@ it('owns up to a task that failed in the last half hour, then lets it go', () =>
   expect(deskStateOf({ ...idle, tasks: [failed], now: NOW + 30 * MINUTE }).kind).not.toBe('failed')
 })
 
+it('marks an unverified result as needing a check at the desk', () => {
+  const failureReason = '未能核实「run_command」已完成。请先核对实际结果，不要重复执行。'
+  const state = deskStateOf({ ...idle, tasks: [task({ status: 'failed', endedAt: NOW, failureReason })] })
+  expect(nowLineOf(state, NOW).text).toBe('整理周报 · 待核实')
+  expect(pokeLineOf(state, { messages: 0, flowCount: 0, level: 1 }, 0)).toContain('待核实')
+})
+
 it('does not dwell on a failure once a later task came back done', () => {
   const failed = task({ status: 'failed', endedAt: NOW - 10 * MINUTE })
   const done = task({ id: 't2', status: 'done', endedAt: NOW - 2 * MINUTE })

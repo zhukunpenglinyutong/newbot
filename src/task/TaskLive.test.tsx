@@ -78,6 +78,17 @@ it('names who works on the task, on what model and in which folder', () => {
   expect(screen.getByText('进行中')).toBeInTheDocument()
 })
 
+it('distinguishes unverified results from failed tasks and does not suggest resuming the operation', () => {
+  const failureReason = '未能核实「run_command」已完成。请先核对实际结果，不要重复执行。'
+  renderLive({ status: 'failed', failureReason, endedAt: Date.now() })
+  const steps = screen.getByRole('list', { name: '步骤' })
+  expect(steps).toHaveTextContent('待核实')
+  expect(steps).toHaveTextContent(failureReason)
+  expect(screen.getByRole('region', { name: '修登录' })).not.toHaveTextContent('没做成')
+  expect(screen.queryByRole('button', { name: '接着做' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '停下' })).not.toBeInTheDocument()
+})
+
 it('stops the task only once the user confirms', async () => {
   const { user, stop } = renderLive()
   await user.click(screen.getByRole('button', { name: '停下' }))

@@ -122,6 +122,13 @@ describe('statusLineOf', () => {
     expect(statusLineOf({ kind: 'failed', task: task('巡检', 'failed', 10, 6) }, NOW)).toBe('「巡检」没跑成 · 8:04')
   })
 
+  it('counts unverified work separately from failed tasks', () => {
+    const failureReason = '未能核实「run_command」已完成。请先核对实际结果，不要重复执行。'
+    const status = botStatusOf('b1', withTasks({ ...task('巡检', 'failed', 10, 6), failureReason }), 0, false, NOW)
+    expect(dotKindOf(status)).toBe('unverified')
+    expect(statusLineOf(status, NOW)).toBe('巡检 · 待核实 · 8:04')
+  })
+
   it('says how long a reply has taken', () => {
     expect(statusLineOf({ kind: 'replying', label: '翻翻旧记录', since: NOW - 2 * MINUTE }, NOW)).toBe(
       '翻翻旧记录 · 2 分钟',

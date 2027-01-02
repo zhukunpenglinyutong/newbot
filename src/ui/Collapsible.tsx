@@ -5,7 +5,7 @@ import { EASE_PANEL } from './motion'
 /** Content that grows open and folds shut, pushing what is below it along. */
 export function Collapsible({ isOpen, children }: { isOpen: boolean; children: ReactNode }) {
   return (
-    <AnimatePresence initial={false}>
+    <AnimatePresence initial={false} presenceAffectsLayout={false}>
       {isOpen && (
         <motion.div
           initial={{ height: 0, opacity: 0 }}

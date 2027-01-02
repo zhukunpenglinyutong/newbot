@@ -26,13 +26,14 @@ import { useSidebarSearch } from './useSidebarSearch'
 
 const PIN_PITCH = 102
 const PIN_GAP = 6
-const STATUS_FILTERS = ['busy', 'deciding', 'failed'] as const
+const STATUS_FILTERS = ['busy', 'deciding', 'unverified', 'failed'] as const
 const FILTERS = ['unread', ...STATUS_FILTERS] as const
 type Filter = (typeof FILTERS)[number]
 const FILTER_LABELS: Record<Filter, string> = {
   unread: strings().sidebar.status.unread,
   busy: DOT_LABELS.busy,
   failed: DOT_LABELS.failed,
+  unverified: DOT_LABELS.unverified,
   deciding: DOT_LABELS.deciding,
 }
 
@@ -53,7 +54,13 @@ export function SidebarList({
   const [filter, setFilter] = useState<{ kind: Filter; matchedWhenPressed: string[] } | null>(null)
   const { needle } = search
 
-  const counts: Record<Filter, number> = { unread: unreadTotal(sidebar), busy: 0, failed: 0, deciding: 0 }
+  const counts: Record<Filter, number> = {
+    unread: unreadTotal(sidebar),
+    busy: 0,
+    failed: 0,
+    deciding: 0,
+    unverified: 0,
+  }
   const status = new Map<string, ReturnType<typeof dotKindOf>>()
   for (const bot of sidebar.bots) {
     const kind = dotKindOf(statusOf(bot.id))
@@ -173,7 +180,7 @@ function FilterChip({
       }
       data-kind={kind}
       onClick={onToggle}
-      className="flex h-6 shrink-0 overflow-hidden rounded-full text-xs font-medium tabular-nums aria-pressed:ring-1 aria-pressed:ring-current data-[kind=busy]:bg-working/12 data-[kind=busy]:text-working data-[kind=deciding]:bg-accent/10 data-[kind=deciding]:text-accent data-[kind=failed]:bg-danger/10 data-[kind=failed]:text-danger data-[kind=unread]:bg-accent/10 data-[kind=unread]:text-accent"
+      className="flex h-6 shrink-0 overflow-hidden rounded-full text-xs font-medium tabular-nums aria-pressed:ring-1 aria-pressed:ring-current data-[kind=busy]:bg-working/12 data-[kind=busy]:text-working data-[kind=deciding]:bg-accent/10 data-[kind=deciding]:text-accent data-[kind=unverified]:bg-warning/10 data-[kind=failed]:bg-danger/10 data-[kind=failed]:text-danger data-[kind=unverified]:text-warning data-[kind=unread]:bg-accent/10 data-[kind=unread]:text-accent"
     >
       <span className="flex items-center gap-1 px-1.5">
         {kind === 'unread' ? (
@@ -415,7 +422,7 @@ function StatusSummary({ botIds }: { botIds: string[] }) {
         <span
           key={kind}
           data-kind={kind}
-          className="mr-1.5 flex items-center gap-1 text-xs tabular-nums data-[kind=busy]:text-working data-[kind=deciding]:text-accent data-[kind=failed]:text-danger"
+          className="mr-1.5 flex items-center gap-1 text-xs tabular-nums data-[kind=busy]:text-working data-[kind=deciding]:text-accent data-[kind=failed]:text-danger data-[kind=unverified]:text-warning"
         >
           <StatusDot kind={kind} size={12} />
           {count}

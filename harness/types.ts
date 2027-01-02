@@ -94,6 +94,7 @@ export const Task = z.object({
   continues: z.string().optional(), // the task whose coding agent session it took up
   endedAt: z.number().optional(),
   failureReason: z.string().optional(),
+  unverifiedSeq: z.number().int().positive().optional(),
   reportReview: z.object({ replySeq: z.number().int().positive(), isUnchanged: z.boolean() }).optional(),
   amendments: TaskAmendment.array().optional(),
   flowId: z.string().optional(), // the flow of its bot it follows

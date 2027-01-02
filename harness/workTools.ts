@@ -47,7 +47,7 @@ export function workTools({
       execute: async ({ path, oldText, newText }) => ({ edited: workspace.edit(path, oldText, newText, limits) }),
     }),
     run_command: tool({
-      description: `在用户电脑上执行一条命令（由 ${shell.description} 执行），工作目录是本地资料库，返回它打印的内容。一条命令最多跑 ${limits.commandTimeoutMinutes} 分钟，超时会被中止。用来打包压缩、转换格式、生成图片、跑脚本这类文件工具做不到的事。不能交互：会等输入的命令要加参数跳过。命令结束时，它留在后台的进程（nohup、&）会被一起结束。输出很长时重定向到文件，再用 read_file 读。不能用它让编程 Agent 干活（claude -p、codex exec 这类），那是 run_coding_agent 的事；看它们的版本、改它们的设置可以。`,
+      description: `在用户电脑上执行一条命令（由 ${shell.description} 执行），工作目录是本地资料库，返回它打印的内容。一条命令最多跑 ${limits.commandTimeoutMinutes} 分钟，超时会被中止。无需套用 timeout 命令。如果系统缺少 timeout 且确认内部查询并未执行，只读查询可直接用原命令去掉外层 timeout，不要重做可能已生效的操作。用来打包压缩、转换格式、生成图片、跑脚本这类文件工具做不到的事。不能交互：会等输入的命令要加参数跳过。命令结束时，它留在后台的进程（nohup、&）会被一起结束。输出很长时重定向到文件，再用 read_file 读。不能用它让编程 Agent 干活（claude -p、codex exec 这类），那是 run_coding_agent 的事；看它们的版本、改它们的设置可以。`,
       inputSchema: z.object({ command: z.string().min(1) }),
       execute: async ({ command }, { abortSignal }) => {
         const agent = codingAgentRunBy(command)
